@@ -40,11 +40,16 @@ public class MultiWorldCommands {
 
     private static CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestWorlds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
         MinecraftServer server = ctx.getSource().getServer();
+        java.util.Set<String> suggested = new java.util.HashSet<>();
         for (ResourceKey<Level> key : server.levelKeys()) {
+            suggested.add(key.identifier().toString());
             builder.suggest(key.identifier().toString());
         }
         for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
-            builder.suggest(config.name());
+            String fullName = config.name().contains(":") ? config.name() : "minecraft:" + config.name();
+            if (suggested.add(fullName)) {
+                builder.suggest(fullName);
+            }
         }
         return builder.buildFuture();
     }
