@@ -156,6 +156,10 @@ public class MultiWorldCommands {
     }
 
     private static int executeCreate(CommandContext<CommandSourceStack> ctx, String name, long seed, String generator) {
+        if (!isOp(ctx.getSource())) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.grant.no_permission"));
+            return 0;
+        }
         MinecraftServer server = ctx.getSource().getServer();
         WorldConfigStorage storage = WorldManager.getStorage(server);
 
@@ -187,6 +191,10 @@ public class MultiWorldCommands {
     private static final Set<String> VANILLA_DIMENSIONS = Set.of("overworld", "the_nether", "the_end");
 
     private static int executeDelete(CommandContext<CommandSourceStack> ctx, String name, boolean confirmed) {
+        if (!isOp(ctx.getSource())) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.grant.no_permission"));
+            return 0;
+        }
         MinecraftServer server = ctx.getSource().getServer();
         WorldConfigStorage storage = WorldManager.getStorage(server);
 
@@ -334,6 +342,10 @@ public class MultiWorldCommands {
     }
 
     private static int executeReload(CommandContext<CommandSourceStack> ctx) {
+        if (!isOp(ctx.getSource())) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.grant.no_permission"));
+            return 0;
+        }
         MinecraftServer server = ctx.getSource().getServer();
         WorldConfigStorage storage = WorldManager.getStorage(server);
         int count = storage.getWorlds().size();
@@ -352,6 +364,10 @@ public class MultiWorldCommands {
     }
 
     private static int executeGrant(CommandContext<CommandSourceStack> ctx, ServerPlayer target, long count) {
+        if (!isOp(ctx.getSource())) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.grant.no_permission"));
+            return 0;
+        }
         MinecraftServer server = ctx.getSource().getServer();
         TpCountStorage tpCounts = WorldManager.getTpCountStorage(server);
         String uuid = target.getUUID().toString();
@@ -365,6 +381,10 @@ public class MultiWorldCommands {
     }
 
     private static int executeDeprive(CommandContext<CommandSourceStack> ctx, ServerPlayer target, long count) {
+        if (!isOp(ctx.getSource())) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.deprive.no_permission"));
+            return 0;
+        }
         MinecraftServer server = ctx.getSource().getServer();
         TpCountStorage tpCounts = WorldManager.getTpCountStorage(server);
         String uuid = target.getUUID().toString();
