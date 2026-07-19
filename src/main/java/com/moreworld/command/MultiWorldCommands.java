@@ -40,13 +40,8 @@ public class MultiWorldCommands {
 
     private static CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestWorlds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
         MinecraftServer server = ctx.getSource().getServer();
-        builder.suggest("overworld");
-        builder.suggest("the_nether");
-        builder.suggest("the_end");
         for (ResourceKey<Level> key : server.levelKeys()) {
-            if (key.identifier().getNamespace().equals("minecraft") && !key.equals(Level.OVERWORLD) && !key.equals(Level.NETHER) && !key.equals(Level.END)) {
-                builder.suggest(key.identifier().getPath());
-            }
+            builder.suggest(key.identifier().toString());
         }
         for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
             builder.suggest(config.name());
@@ -78,7 +73,7 @@ public class MultiWorldCommands {
             .then(Commands.literal("delete")
                 .requires(MultiWorldCommands::isOp)
                 .then(Commands.argument("name", StringArgumentType.string())
-                    .suggests((ctx, builder) -> { for (WorldConfig c : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) builder.suggest(c.name()); return builder.buildFuture(); })
+                    .suggests(MultiWorldCommands::suggestWorlds)
                     .executes(ctx -> executeDelete(ctx, StringArgumentType.getString(ctx, "name"), false))
                     .then(Commands.literal("confirm")
                         .executes(ctx -> executeDelete(ctx, StringArgumentType.getString(ctx, "name"), true))
@@ -120,7 +115,7 @@ public class MultiWorldCommands {
             )
             .then(Commands.literal("info")
                 .then(Commands.argument("name", StringArgumentType.string())
-                    .suggests((ctx, builder) -> { for (WorldConfig c : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) builder.suggest(c.name()); return builder.buildFuture(); })
+                    .suggests(MultiWorldCommands::suggestWorlds)
                     .executes(ctx -> executeInfo(ctx, StringArgumentType.getString(ctx, "name")))
                 )
             )
@@ -232,9 +227,9 @@ public class MultiWorldCommands {
         MinecraftServer server = ctx.getSource().getServer();
 
         ResourceKey<Level> key = switch (worldName) {
-            case "overworld" -> Level.OVERWORLD;
-            case "the_nether" -> Level.NETHER;
-            case "the_end" -> Level.END;
+            case "overworld", "minecraft:overworld" -> Level.OVERWORLD;
+            case "the_nether", "minecraft:the_nether" -> Level.NETHER;
+            case "the_end", "minecraft:the_end" -> Level.END;
             default -> WorldManager.getDimensionKey(worldName);
         };
 
