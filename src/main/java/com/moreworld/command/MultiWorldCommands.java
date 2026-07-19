@@ -242,7 +242,12 @@ public class MultiWorldCommands {
         boolean isSelfTp = sourcePlayer != null && sourcePlayer.getUUID().equals(target.getUUID());
         boolean isAdmin = ctx.getSource().permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS));
 
-        if (isSelfTp && !isAdmin) {
+        if (!isAdmin && !isSelfTp) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.no_permission_others"));
+            return 0;
+        }
+
+        if (!isAdmin) {
             TpCountStorage tpCounts = WorldManager.getTpCountStorage(server);
             String uuid = target.getUUID().toString();
             if (!tpCounts.consumeOne(uuid)) {

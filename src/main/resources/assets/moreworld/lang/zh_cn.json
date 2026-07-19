@@ -9,6 +9,7 @@
 	"moreworld.command.tp.not_found": "找不到世界 '%s'！",
 	"moreworld.command.tp.not_player": "只有玩家才能使用此命令！",
 	"moreworld.command.tp.no_count": "传送暂无权限！(剩余: %d)",
+	"moreworld.command.tp.no_permission_others": "你只能传送自己！",
 	"moreworld.command.grant.success": "已授予 %s %d 次传送。总计: %d",
 	"moreworld.command.deprive.success": "已剥夺 %s %d 次传送。剩余: %d",
 	"moreworld.command.deprive.success_all": "已剥夺 %s 的所有传送次数。",
