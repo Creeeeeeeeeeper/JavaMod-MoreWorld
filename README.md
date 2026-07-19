@@ -20,7 +20,7 @@ Minecraft Fabric 26.2 多世界管理模组。
 ```
 /moreworld create <名称>
 /moreworld create <名称> <种子>
-/moreworld create <名称> <生成器>
+/moreworld create <名称> generator <生成器>
 /moreworld create <名称> <种子> <生成器>
 ```
 
@@ -34,6 +34,7 @@ Minecraft Fabric 26.2 多世界管理模组。
 /moreworld create flatworld 0 flat
 /moreworld create foo:bar
 /moreworld create mymod:arena flat
+/moreworld create demo generator flat
 ```
 
 ### /moreworld tp
@@ -58,7 +59,7 @@ Minecraft Fabric 26.2 多世界管理模组。
 
 权限规则：
 - OP 可以传送任何人，免费
-- 非OP只能传送自己（`@s`），且需要消耗传送次数
+- 非OP只能传送自己（`@s`），且需要消耗传送次数，传送次数由OP使用grant命令授予
 - 非OP传送他人会被拒绝
 
 示例：
@@ -118,11 +119,10 @@ Minecraft Fabric 26.2 多世界管理模组。
 
 ### /moreworld delete
 
-删除指定世界（同时清除磁盘文件），需要OP和二次确认。
+删除指定世界（同时清除磁盘文件），需要OP。
 
 ```
 /moreworld delete <名称>
-/moreworld delete <名称> confirm
 ```
 
 - 如果世界内还有玩家，禁止删除
