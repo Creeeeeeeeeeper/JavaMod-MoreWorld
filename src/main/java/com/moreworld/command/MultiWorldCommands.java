@@ -20,17 +20,37 @@ import com.moreworld.WorldConfigStorage;
 import com.moreworld.WorldManager;
 import com.moreworld.PlayerPositionStorage;
 import com.moreworld.TpCountStorage;
+import com.moreworld.WorldSpawnStorage;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class MultiWorldCommands {
     private static boolean isOp(CommandSourceStack source) {
         return source.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS));
+    }
+
+    private static CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestWorlds(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+        MinecraftServer server = ctx.getSource().getServer();
+        builder.suggest("overworld");
+        builder.suggest("the_nether");
+        builder.suggest("the_end");
+        for (ResourceKey<Level> key : server.levelKeys()) {
+            if (key.identifier().getNamespace().equals("minecraft") && !key.equals(Level.OVERWORLD) && !key.equals(Level.NETHER) && !key.equals(Level.END)) {
+                builder.suggest(key.identifier().getPath());
+            }
+        }
+        for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
+            builder.suggest(config.name());
+        }
+        return builder.buildFuture();
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -38,23 +58,18 @@ public class MultiWorldCommands {
             .then(Commands.literal("create")
                 .requires(MultiWorldCommands::isOp)
                 .then(Commands.argument("name", StringArgumentType.word())
-                    .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), java.util.concurrent.ThreadLocalRandom.current().nextLong(), "normal"))
+                    .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), ThreadLocalRandom.current().nextLong(), "normal"))
                     .then(Commands.argument("seed", LongArgumentType.longArg())
                         .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), LongArgumentType.getLong(ctx, "seed"), "normal"))
                         .then(Commands.argument("generator", StringArgumentType.word())
-                            .suggests((ctx, builder) -> {
-                                builder.suggest("normal");
-                                builder.suggest("flat");
-                                builder.suggest("nether");
-                                builder.suggest("end");
-                                return builder.buildFuture();
-                            })
-                            .executes(ctx -> executeCreate(
-                                ctx,
-                                StringArgumentType.getString(ctx, "name"),
-                                LongArgumentType.getLong(ctx, "seed"),
-                                StringArgumentType.getString(ctx, "generator")
-                            ))
+                            .suggests((ctx, builder) -> { builder.suggest("normal"); builder.suggest("flat"); builder.suggest("nether"); builder.suggest("end"); return builder.buildFuture(); })
+                            .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), LongArgumentType.getLong(ctx, "seed"), StringArgumentType.getString(ctx, "generator")))
+                        )
+                    )
+                    .then(Commands.literal("generator")
+                        .then(Commands.argument("gen", StringArgumentType.word())
+                            .suggests((ctx, builder) -> { builder.suggest("normal"); builder.suggest("flat"); builder.suggest("nether"); builder.suggest("end"); return builder.buildFuture(); })
+                            .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), ThreadLocalRandom.current().nextLong(), StringArgumentType.getString(ctx, "gen")))
                         )
                     )
                 )
@@ -62,12 +77,7 @@ public class MultiWorldCommands {
             .then(Commands.literal("delete")
                 .requires(MultiWorldCommands::isOp)
                 .then(Commands.argument("name", StringArgumentType.word())
-                    .suggests((ctx, builder) -> {
-                        for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
-                            builder.suggest(config.name());
-                        }
-                        return builder.buildFuture();
-                    })
+                    .suggests((ctx, builder) -> { for (WorldConfig c : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) builder.suggest(c.name()); return builder.buildFuture(); })
                     .executes(ctx -> executeDelete(ctx, StringArgumentType.getString(ctx, "name"), false))
                     .then(Commands.literal("confirm")
                         .executes(ctx -> executeDelete(ctx, StringArgumentType.getString(ctx, "name"), true))
@@ -77,36 +87,31 @@ public class MultiWorldCommands {
             .then(Commands.literal("tp")
                 .then(Commands.argument("player", EntityArgument.player())
                     .then(Commands.argument("world", StringArgumentType.word())
-                        .suggests((ctx, builder) -> {
-                            MinecraftServer server = ctx.getSource().getServer();
-                            builder.suggest("overworld");
-                            builder.suggest("the_nether");
-                            builder.suggest("the_end");
-                            for (ResourceKey<Level> key : server.levelKeys()) {
-                                if (key.identifier().getNamespace().equals("minecraft") && !key.equals(Level.OVERWORLD) && !key.equals(Level.NETHER) && !key.equals(Level.END)) {
-                                    builder.suggest(key.identifier().getPath());
-                                }
-                            }
-                            for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
-                                builder.suggest(config.name());
-                            }
-                            return builder.buildFuture();
-                        })
-                        .executes(ctx -> executeTeleport(
-                            ctx,
-                            StringArgumentType.getString(ctx, "world"),
-                            EntityArgument.getPlayer(ctx, "player"),
-                            null
-                        ))
+                        .suggests(MultiWorldCommands::suggestWorlds)
+                        .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "world"), EntityArgument.getPlayer(ctx, "player"), null, false))
+                        .then(Commands.literal("withspawn")
+                            .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "world"), EntityArgument.getPlayer(ctx, "player"), null, true))
+                        )
                         .then(Commands.argument("pos", Vec3Argument.vec3())
-                            .executes(ctx -> executeTeleport(
-                                ctx,
-                                StringArgumentType.getString(ctx, "world"),
-                                EntityArgument.getPlayer(ctx, "player"),
-                                Vec3Argument.getVec3(ctx, "pos")
-                            ))
+                            .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "world"), EntityArgument.getPlayer(ctx, "player"), Vec3Argument.getVec3(ctx, "pos"), false))
                         )
                     )
+                )
+            )
+            .then(Commands.literal("setspawn")
+                .requires(MultiWorldCommands::isOp)
+                .then(Commands.argument("world", StringArgumentType.word())
+                    .suggests(MultiWorldCommands::suggestWorlds)
+                    .then(Commands.argument("pos", Vec3Argument.vec3())
+                        .executes(ctx -> executeSetSpawn(ctx, StringArgumentType.getString(ctx, "world"), Vec3Argument.getVec3(ctx, "pos")))
+                    )
+                )
+            )
+            .then(Commands.literal("rmspawn")
+                .requires(MultiWorldCommands::isOp)
+                .then(Commands.argument("world", StringArgumentType.word())
+                    .suggests(MultiWorldCommands::suggestWorlds)
+                    .executes(ctx -> executeRmSpawn(ctx, StringArgumentType.getString(ctx, "world")))
                 )
             )
             .then(Commands.literal("list")
@@ -114,12 +119,7 @@ public class MultiWorldCommands {
             )
             .then(Commands.literal("info")
                 .then(Commands.argument("name", StringArgumentType.word())
-                    .suggests((ctx, builder) -> {
-                        for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
-                            builder.suggest(config.name());
-                        }
-                        return builder.buildFuture();
-                    })
+                    .suggests((ctx, builder) -> { for (WorldConfig c : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) builder.suggest(c.name()); return builder.buildFuture(); })
                     .executes(ctx -> executeInfo(ctx, StringArgumentType.getString(ctx, "name")))
                 )
             )
@@ -131,11 +131,7 @@ public class MultiWorldCommands {
                 .requires(MultiWorldCommands::isOp)
                 .then(Commands.argument("player", EntityArgument.player())
                     .then(Commands.argument("count", LongArgumentType.longArg(1))
-                        .executes(ctx -> executeGrant(
-                            ctx,
-                            EntityArgument.getPlayer(ctx, "player"),
-                            LongArgumentType.getLong(ctx, "count")
-                        ))
+                        .executes(ctx -> executeGrant(ctx, EntityArgument.getPlayer(ctx, "player"), LongArgumentType.getLong(ctx, "count")))
                     )
                 )
             )
@@ -144,11 +140,7 @@ public class MultiWorldCommands {
                 .then(Commands.argument("player", EntityArgument.player())
                     .executes(ctx -> executeDeprive(ctx, EntityArgument.getPlayer(ctx, "player"), -1))
                     .then(Commands.argument("count", LongArgumentType.longArg(1))
-                        .executes(ctx -> executeDeprive(
-                            ctx,
-                            EntityArgument.getPlayer(ctx, "player"),
-                            LongArgumentType.getLong(ctx, "count")
-                        ))
+                        .executes(ctx -> executeDeprive(ctx, EntityArgument.getPlayer(ctx, "player"), LongArgumentType.getLong(ctx, "count")))
                     )
                 )
             )
@@ -230,7 +222,7 @@ public class MultiWorldCommands {
         return 1;
     }
 
-    private static int executeTeleport(CommandContext<CommandSourceStack> ctx, String worldName, ServerPlayer target, Vec3 pos) {
+    private static int executeTeleport(CommandContext<CommandSourceStack> ctx, String worldName, ServerPlayer target, Vec3 pos, boolean withSpawn) {
         MinecraftServer server = ctx.getSource().getServer();
 
         ResourceKey<Level> key = switch (worldName) {
@@ -269,6 +261,14 @@ public class MultiWorldCommands {
 
         if (pos != null) {
             WorldManager.teleportToLevelAt(target, targetLevel, pos.x, pos.y, pos.z, target.getXRot(), target.getYRot());
+        } else if (withSpawn) {
+            WorldSpawnStorage spawnStorage = WorldManager.getSpawnStorage(server);
+            WorldSpawnStorage.SpawnPos spawnPos = spawnStorage.getSpawn(worldName);
+            if (spawnPos != null) {
+                WorldManager.teleportToLevelAt(target, targetLevel, spawnPos.x(), spawnPos.y(), spawnPos.z(), spawnPos.xRot(), spawnPos.yRot());
+            } else {
+                WorldManager.teleportToLevel(target, targetLevel);
+            }
         } else {
             PlayerPositionStorage storage = WorldManager.getPositionStorage(server);
             String uuid = target.getUUID().toString();
@@ -278,13 +278,44 @@ public class MultiWorldCommands {
             if (saved != null) {
                 WorldManager.teleportToLevelAt(target, targetLevel, saved.x(), saved.y(), saved.z(), saved.xRot(), saved.yRot());
             } else {
-                WorldManager.teleportToLevel(target, targetLevel);
+                WorldSpawnStorage spawnStorage = WorldManager.getSpawnStorage(server);
+                WorldSpawnStorage.SpawnPos spawnPos = spawnStorage.getSpawn(worldName);
+                if (spawnPos != null) {
+                    WorldManager.teleportToLevelAt(target, targetLevel, spawnPos.x(), spawnPos.y(), spawnPos.z(), spawnPos.xRot(), spawnPos.yRot());
+                } else {
+                    WorldManager.teleportToLevel(target, targetLevel);
+                }
             }
         }
 
         ctx.getSource().sendSuccess(
             () -> Component.translatable("moreworld.command.tp.success", worldName),
             false
+        );
+        return 1;
+    }
+
+    private static int executeSetSpawn(CommandContext<CommandSourceStack> ctx, String worldName, Vec3 pos) {
+        MinecraftServer server = ctx.getSource().getServer();
+        WorldSpawnStorage spawnStorage = WorldManager.getSpawnStorage(server);
+        ServerPlayer player = ctx.getSource().getPlayer();
+        float xRot = player != null ? player.getXRot() : 0f;
+        float yRot = player != null ? player.getYRot() : 0f;
+        spawnStorage.setSpawn(worldName, pos.x, pos.y, pos.z, xRot, yRot);
+        ctx.getSource().sendSuccess(
+            () -> Component.translatable("moreworld.command.setspawn.success", worldName, String.format("%.1f %.1f %.1f", pos.x, pos.y, pos.z)),
+            true
+        );
+        return 1;
+    }
+
+    private static int executeRmSpawn(CommandContext<CommandSourceStack> ctx, String worldName) {
+        MinecraftServer server = ctx.getSource().getServer();
+        WorldSpawnStorage spawnStorage = WorldManager.getSpawnStorage(server);
+        spawnStorage.removeSpawn(worldName);
+        ctx.getSource().sendSuccess(
+            () -> Component.translatable("moreworld.command.rmspawn.success", worldName),
+            true
         );
         return 1;
     }

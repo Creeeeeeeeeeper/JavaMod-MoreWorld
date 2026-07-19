@@ -10,6 +10,8 @@
 	"moreworld.command.tp.not_player": "Only players can use this command!",
 	"moreworld.command.tp.no_count": "No permission to teleport! (remaining: %d)",
 	"moreworld.command.tp.no_permission_others": "You can only teleport yourself!",
+	"moreworld.command.setspawn.success": "Set spawn for world '%s' to %s",
+	"moreworld.command.rmspawn.success": "Removed custom spawn for world '%s'.",
 	"moreworld.command.grant.success": "Granted %s %d tp count(s). Total: %d",
 	"moreworld.command.grant.no_permission": "You don't have permission to do this!",
 	"moreworld.command.deprive.success": "Revoked %s %d tp count(s). Remaining: %d",

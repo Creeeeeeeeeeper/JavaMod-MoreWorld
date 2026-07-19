@@ -245,6 +245,11 @@ public class WorldManager {
         return accessor.getSavedDataStorage().computeIfAbsent(TpCountStorage.TYPE);
     }
 
+    public static WorldSpawnStorage getSpawnStorage(MinecraftServer server) {
+        MinecraftServerAccessor accessor = (MinecraftServerAccessor) server;
+        return accessor.getSavedDataStorage().computeIfAbsent(WorldSpawnStorage.TYPE);
+    }
+
     public static void rebuildAllWorlds(MinecraftServer server) {
         WorldConfigStorage storage = getStorage(server);
         int count = 0;
