@@ -5,7 +5,7 @@
 	"name": "MoreWorld",
 	"description": "Create and manage custom dimensions at runtime",
 	"authors": ["Me!"],
-	"license": "CC0-1.0",
+	"license": "MIT",
 	"icon": "assets/moreworld/icon.png",
 	"environment": "*",
 	"entrypoints": {
