@@ -40,7 +40,21 @@ public class WorldManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(MoreWorldMod.MOD_ID);
 
     public static ResourceKey<Level> getDimensionKey(String name) {
+        int colon = name.indexOf(':');
+        if (colon >= 0) {
+            String namespace = name.substring(0, colon);
+            String path = name.substring(colon + 1);
+            return ResourceKey.create(Registries.DIMENSION, Identifier.fromNamespaceAndPath(namespace, path));
+        }
         return ResourceKey.create(Registries.DIMENSION, Identifier.fromNamespaceAndPath("minecraft", name));
+    }
+
+    public static String getNamespace(String name) {
+        int colon = name.indexOf(':');
+        if (colon >= 0) {
+            return name.substring(0, colon);
+        }
+        return "minecraft";
     }
 
     public static ResourceKey<Level> getOverworldKey() {
@@ -169,6 +183,16 @@ public class WorldManager {
                     }
                 });
                 LOGGER.info("Deleted dimension folder: {}", dimPath);
+
+                Path namespacePath = dimPath.getParent();
+                if (namespacePath != null && Files.exists(namespacePath)) {
+                    try (var stream = Files.list(namespacePath)) {
+                        if (stream.findFirst().isEmpty()) {
+                            Files.delete(namespacePath);
+                            LOGGER.info("Deleted empty namespace folder: {}", namespacePath);
+                        }
+                    }
+                }
             }
         } catch (Exception e) {
             LOGGER.error("Error deleting dimension folder for '{}': {}", name, e.getMessage());

@@ -58,7 +58,7 @@ public class MultiWorldCommands {
         dispatcher.register(Commands.literal("moreworld")
             .then(Commands.literal("create")
                 .requires(MultiWorldCommands::isOp)
-                .then(Commands.argument("name", StringArgumentType.word())
+                .then(Commands.argument("name", StringArgumentType.string())
                     .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), ThreadLocalRandom.current().nextLong(), "normal"))
                     .then(Commands.argument("seed", LongArgumentType.longArg())
                         .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), LongArgumentType.getLong(ctx, "seed"), "normal"))
@@ -77,7 +77,7 @@ public class MultiWorldCommands {
             )
             .then(Commands.literal("delete")
                 .requires(MultiWorldCommands::isOp)
-                .then(Commands.argument("name", StringArgumentType.word())
+                .then(Commands.argument("name", StringArgumentType.string())
                     .suggests((ctx, builder) -> { for (WorldConfig c : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) builder.suggest(c.name()); return builder.buildFuture(); })
                     .executes(ctx -> executeDelete(ctx, StringArgumentType.getString(ctx, "name"), false))
                     .then(Commands.literal("confirm")
@@ -119,7 +119,7 @@ public class MultiWorldCommands {
                 .executes(ctx -> executeList(ctx))
             )
             .then(Commands.literal("info")
-                .then(Commands.argument("name", StringArgumentType.word())
+                .then(Commands.argument("name", StringArgumentType.string())
                     .suggests((ctx, builder) -> { for (WorldConfig c : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) builder.suggest(c.name()); return builder.buildFuture(); })
                     .executes(ctx -> executeInfo(ctx, StringArgumentType.getString(ctx, "name")))
                 )
@@ -183,6 +183,11 @@ public class MultiWorldCommands {
 
     private static final Set<String> VANILLA_DIMENSIONS = Set.of("overworld", "the_nether", "the_end");
 
+    private static boolean isVanillaDimension(String name) {
+        String path = name.contains(":") ? name.substring(name.indexOf(':') + 1) : name;
+        return VANILLA_DIMENSIONS.contains(path);
+    }
+
     private static int executeDelete(CommandContext<CommandSourceStack> ctx, String name, boolean confirmed) {
         if (!isOp(ctx.getSource())) {
             ctx.getSource().sendFailure(Component.translatable("moreworld.command.grant.no_permission"));
@@ -191,7 +196,7 @@ public class MultiWorldCommands {
         MinecraftServer server = ctx.getSource().getServer();
         WorldConfigStorage storage = WorldManager.getStorage(server);
 
-        if (VANILLA_DIMENSIONS.contains(name)) {
+        if (isVanillaDimension(name)) {
             ctx.getSource().sendFailure(Component.translatable("moreworld.command.delete.vanilla_forbidden", name));
             return 0;
         }
