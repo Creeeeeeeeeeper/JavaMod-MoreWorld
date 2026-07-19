@@ -6,6 +6,8 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -16,8 +18,10 @@ import com.moreworld.MoreWorldMod;
 import com.moreworld.WorldConfig;
 import com.moreworld.WorldConfigStorage;
 import com.moreworld.WorldManager;
+import com.moreworld.PlayerPositionStorage;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 import java.util.Set;
@@ -29,7 +33,7 @@ public class MultiWorldCommands {
             .requires(source -> source.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS)))
             .then(Commands.literal("create")
                 .then(Commands.argument("name", StringArgumentType.word())
-                    .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), System.currentTimeMillis(), "normal"))
+                    .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), java.util.concurrent.ThreadLocalRandom.current().nextLong(), "normal"))
                     .then(Commands.argument("seed", LongArgumentType.longArg())
                         .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), LongArgumentType.getLong(ctx, "seed"), "normal"))
                         .then(Commands.argument("generator", StringArgumentType.word())
@@ -65,7 +69,7 @@ public class MultiWorldCommands {
                 )
             )
             .then(Commands.literal("tp")
-                .then(Commands.argument("name", StringArgumentType.word())
+                .then(Commands.argument("world", StringArgumentType.word())
                     .suggests((ctx, builder) -> {
                         MinecraftServer server = ctx.getSource().getServer();
                         builder.suggest("overworld");
@@ -81,7 +85,22 @@ public class MultiWorldCommands {
                         }
                         return builder.buildFuture();
                     })
-                    .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "name")))
+                    .then(Commands.argument("player", EntityArgument.player())
+                        .executes(ctx -> executeTeleport(
+                            ctx,
+                            StringArgumentType.getString(ctx, "world"),
+                            EntityArgument.getPlayer(ctx, "player"),
+                            null
+                        ))
+                        .then(Commands.argument("pos", Vec3Argument.vec3())
+                            .executes(ctx -> executeTeleport(
+                                ctx,
+                                StringArgumentType.getString(ctx, "world"),
+                                EntityArgument.getPlayer(ctx, "player"),
+                                Vec3Argument.getVec3(ctx, "pos")
+                            ))
+                        )
+                    )
                 )
             )
             .then(Commands.literal("list")
@@ -133,9 +152,16 @@ public class MultiWorldCommands {
         }
     }
 
+    private static final Set<String> VANILLA_DIMENSIONS = Set.of("overworld", "the_nether", "the_end");
+
     private static int executeDelete(CommandContext<CommandSourceStack> ctx, String name, boolean confirmed) {
         MinecraftServer server = ctx.getSource().getServer();
         WorldConfigStorage storage = WorldManager.getStorage(server);
+
+        if (VANILLA_DIMENSIONS.contains(name)) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.delete.vanilla_forbidden", name));
+            return 0;
+        }
 
         if (!storage.hasWorld(name)) {
             ctx.getSource().sendFailure(Component.translatable("moreworld.command.delete.not_found", name));
@@ -150,7 +176,12 @@ public class MultiWorldCommands {
             return 0;
         }
 
-        WorldManager.deleteWorld(server, name);
+        String error = WorldManager.deleteWorld(server, name);
+        if (error != null) {
+            ctx.getSource().sendFailure(Component.literal(error));
+            return 0;
+        }
+
         storage.removeWorld(name);
         ctx.getSource().sendSuccess(
             () -> Component.translatable("moreworld.command.delete.success", name),
@@ -159,30 +190,41 @@ public class MultiWorldCommands {
         return 1;
     }
 
-    private static int executeTeleport(CommandContext<CommandSourceStack> ctx, String name) {
+    private static int executeTeleport(CommandContext<CommandSourceStack> ctx, String worldName, ServerPlayer target, Vec3 pos) {
         MinecraftServer server = ctx.getSource().getServer();
-        ServerPlayer player = ctx.getSource().getPlayer();
-        if (player == null) {
-            ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.not_player"));
-            return 0;
-        }
 
-        ResourceKey<Level> key = switch (name) {
+        ResourceKey<Level> key = switch (worldName) {
             case "overworld" -> Level.OVERWORLD;
             case "the_nether" -> Level.NETHER;
             case "the_end" -> Level.END;
-            default -> WorldManager.getDimensionKey(name);
+            default -> WorldManager.getDimensionKey(worldName);
         };
 
-        ServerLevel level = server.getLevel(key);
-        if (level == null) {
-            ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.not_found", name));
+        ServerLevel targetLevel = server.getLevel(key);
+        if (targetLevel == null) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.not_found", worldName));
             return 0;
         }
 
-        WorldManager.teleportToLevel(player, level);
+        WorldManager.savePlayerPosition(target);
+
+        if (pos != null) {
+            WorldManager.teleportToLevelAt(target, targetLevel, pos.x, pos.y, pos.z, target.getXRot(), target.getYRot());
+        } else {
+            PlayerPositionStorage storage = WorldManager.getPositionStorage(server);
+            String uuid = target.getUUID().toString();
+            String dim = key.identifier().toString();
+            PlayerPositionStorage.SavedPosition saved = storage.getPosition(uuid, dim);
+
+            if (saved != null) {
+                WorldManager.teleportToLevelAt(target, targetLevel, saved.x(), saved.y(), saved.z(), saved.xRot(), saved.yRot());
+            } else {
+                WorldManager.teleportToLevel(target, targetLevel);
+            }
+        }
+
         ctx.getSource().sendSuccess(
-            () -> Component.translatable("moreworld.command.tp.success", name),
+            () -> Component.translatable("moreworld.command.tp.success", worldName),
             false
         );
         return 1;

@@ -28,6 +28,12 @@ import net.minecraft.world.level.biome.Biome;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 
 public class WorldManager {
@@ -126,13 +132,17 @@ public class WorldManager {
         };
     }
 
-    public static boolean deleteWorld(MinecraftServer server, String name) {
+    public static String deleteWorld(MinecraftServer server, String name) {
         MinecraftServerAccessor accessor = (MinecraftServerAccessor) server;
         ResourceKey<Level> key = getDimensionKey(name);
         ServerLevel level = accessor.getLevels().get(key);
 
         if (level == null) {
-            return false;
+            return null;
+        }
+
+        if (!level.players().isEmpty()) {
+            return "Cannot delete world '" + name + "': " + level.players().size() + " player(s) still inside!";
         }
 
         try {
@@ -141,8 +151,31 @@ public class WorldManager {
             LOGGER.error("Error closing level '{}': {}", name, e.getMessage());
         }
         accessor.getLevels().remove(key);
+
+        try {
+            Path dimPath = accessor.getStorageSource().getDimensionPath(key);
+            if (Files.exists(dimPath)) {
+                Files.walkFileTree(dimPath, new SimpleFileVisitor<>() {
+                    @Override
+                    public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                        Files.delete(file);
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @Override
+                    public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
+                        Files.delete(dir);
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+                LOGGER.info("Deleted dimension folder: {}", dimPath);
+            }
+        } catch (Exception e) {
+            LOGGER.error("Error deleting dimension folder for '{}': {}", name, e.getMessage());
+        }
+
         LOGGER.info("Deleted world '{}'", name);
-        return true;
+        return null;
     }
 
     public static void teleportPlayer(ServerPlayer player, String worldName) {
@@ -171,6 +204,35 @@ public class WorldManager {
         );
 
         player.teleport(transition);
+    }
+
+    public static void teleportToLevelAt(ServerPlayer player, ServerLevel targetLevel, double x, double y, double z, float xRot, float yRot) {
+        Vec3 pos = new Vec3(x, y, z);
+        TeleportTransition transition = new TeleportTransition(
+            targetLevel,
+            pos,
+            player.getDeltaMovement(),
+            yRot,
+            xRot,
+            TeleportTransition.DO_NOTHING
+        );
+
+        player.teleport(transition);
+    }
+
+    public static PlayerPositionStorage getPositionStorage(MinecraftServer server) {
+        MinecraftServerAccessor accessor = (MinecraftServerAccessor) server;
+        return accessor.getSavedDataStorage().computeIfAbsent(PlayerPositionStorage.TYPE);
+    }
+
+    public static void savePlayerPosition(ServerPlayer player) {
+        MinecraftServer server = player.level().getServer();
+        PlayerPositionStorage storage = getPositionStorage(server);
+        String uuid = player.getUUID().toString();
+        String dim = player.level().dimension().identifier().toString();
+        storage.savePosition(uuid, dim,
+            player.getX(), player.getY(), player.getZ(),
+            player.getXRot(), player.getYRot());
     }
 
     public static WorldConfigStorage getStorage(MinecraftServer server) {
