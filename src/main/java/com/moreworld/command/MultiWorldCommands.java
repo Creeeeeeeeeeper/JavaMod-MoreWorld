@@ -19,6 +19,7 @@ import com.moreworld.WorldConfig;
 import com.moreworld.WorldConfigStorage;
 import com.moreworld.WorldManager;
 import com.moreworld.PlayerPositionStorage;
+import com.moreworld.TpCountStorage;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -120,6 +121,29 @@ public class MultiWorldCommands {
             .then(Commands.literal("reload")
                 .executes(ctx -> executeReload(ctx))
             )
+            .then(Commands.literal("grant")
+                .then(Commands.argument("player", EntityArgument.player())
+                    .then(Commands.argument("count", LongArgumentType.longArg(1))
+                        .executes(ctx -> executeGrant(
+                            ctx,
+                            EntityArgument.getPlayer(ctx, "player"),
+                            LongArgumentType.getLong(ctx, "count")
+                        ))
+                    )
+                )
+            )
+            .then(Commands.literal("deprive")
+                .then(Commands.argument("player", EntityArgument.player())
+                    .executes(ctx -> executeDeprive(ctx, EntityArgument.getPlayer(ctx, "player"), -1))
+                    .then(Commands.argument("count", LongArgumentType.longArg(1))
+                        .executes(ctx -> executeDeprive(
+                            ctx,
+                            EntityArgument.getPlayer(ctx, "player"),
+                            LongArgumentType.getLong(ctx, "count")
+                        ))
+                    )
+                )
+            )
         );
     }
 
@@ -204,6 +228,20 @@ public class MultiWorldCommands {
         if (targetLevel == null) {
             ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.not_found", worldName));
             return 0;
+        }
+
+        ServerPlayer sourcePlayer = ctx.getSource().getPlayer();
+        boolean isSelfTp = sourcePlayer != null && sourcePlayer.getUUID().equals(target.getUUID());
+        boolean isAdmin = ctx.getSource().permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS));
+
+        if (isSelfTp && !isAdmin) {
+            TpCountStorage tpCounts = WorldManager.getTpCountStorage(server);
+            String uuid = target.getUUID().toString();
+            if (!tpCounts.consumeOne(uuid)) {
+                int remaining = tpCounts.getCount(uuid);
+                ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.no_count", remaining));
+                return 0;
+            }
         }
 
         WorldManager.savePlayerPosition(target);
@@ -297,6 +335,42 @@ public class MultiWorldCommands {
             () -> Component.translatable("moreworld.command.reload.success", count),
             true
         );
+        return 1;
+    }
+
+    private static int executeGrant(CommandContext<CommandSourceStack> ctx, ServerPlayer target, long count) {
+        MinecraftServer server = ctx.getSource().getServer();
+        TpCountStorage tpCounts = WorldManager.getTpCountStorage(server);
+        String uuid = target.getUUID().toString();
+        tpCounts.addCount(uuid, (int) count);
+        int total = tpCounts.getCount(uuid);
+        ctx.getSource().sendSuccess(
+            () -> Component.translatable("moreworld.command.grant.success", target.getName().getString(), count, total),
+            true
+        );
+        return 1;
+    }
+
+    private static int executeDeprive(CommandContext<CommandSourceStack> ctx, ServerPlayer target, long count) {
+        MinecraftServer server = ctx.getSource().getServer();
+        TpCountStorage tpCounts = WorldManager.getTpCountStorage(server);
+        String uuid = target.getUUID().toString();
+
+        if (count < 0) {
+            tpCounts.setCount(uuid, 0);
+            ctx.getSource().sendSuccess(
+                () -> Component.translatable("moreworld.command.deprive.success_all", target.getName().getString()),
+                true
+            );
+        } else {
+            int current = tpCounts.getCount(uuid);
+            int newCount = Math.max(0, current - (int) count);
+            tpCounts.setCount(uuid, newCount);
+            ctx.getSource().sendSuccess(
+                () -> Component.translatable("moreworld.command.deprive.success", target.getName().getString(), count, newCount),
+                true
+            );
+        }
         return 1;
     }
 }
