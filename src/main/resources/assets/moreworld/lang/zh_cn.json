@@ -1,0 +1,21 @@
+{
+	"moreworld.command.create.success": "世界 '%s' 创建成功！(种子: %s, 生成器: %s)",
+	"moreworld.command.create.exists": "世界 '%s' 已存在！",
+	"moreworld.command.delete.success": "世界 '%s' 已删除！",
+	"moreworld.command.delete.confirm": "确定删除吗？使用 /moreworld delete %s confirm",
+	"moreworld.command.delete.not_found": "找不到世界 '%s'！",
+	"moreworld.command.tp.success": "已传送到世界 '%s'！",
+	"moreworld.command.tp.not_found": "找不到世界 '%s'！",
+	"moreworld.command.list.header": "自定义世界 (%d):",
+	"moreworld.command.list.entry": "  - %s (生成器: %s, 种子: %s, 玩家: %d)",
+	"moreworld.command.list.empty": "还没有创建任何自定义世界。",
+	"moreworld.command.info.header": "世界信息: %s",
+	"moreworld.command.info.generator": "  生成器: %s",
+	"moreworld.command.info.seed": "  种子: %s",
+	"moreworld.command.info.players": "  玩家: %d",
+	"moreworld.command.info.height": "  高度: %d (最低Y: %d)",
+	"moreworld.command.info.not_found": "找不到世界 '%s'！",
+	"moreworld.command.reload.success": "已从存储中重新加载 %d 个自定义世界。",
+	"moreworld.command.reload.nothing": "没有已保存的世界可重新加载。",
+	"moreworld.permission.level": "你需要等级2的权限才能使用此命令。"
+}

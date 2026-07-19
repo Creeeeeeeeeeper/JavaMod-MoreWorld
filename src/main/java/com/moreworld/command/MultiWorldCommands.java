@@ -1,0 +1,260 @@
+package com.moreworld.command;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionLevel;
+import com.moreworld.MoreWorldMod;
+import com.moreworld.WorldConfig;
+import com.moreworld.WorldConfigStorage;
+import com.moreworld.WorldManager;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
+
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+public class MultiWorldCommands {
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("moreworld")
+            .requires(source -> source.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS)))
+            .then(Commands.literal("create")
+                .then(Commands.argument("name", StringArgumentType.word())
+                    .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), System.currentTimeMillis(), "normal"))
+                    .then(Commands.argument("seed", LongArgumentType.longArg())
+                        .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), LongArgumentType.getLong(ctx, "seed"), "normal"))
+                        .then(Commands.argument("generator", StringArgumentType.word())
+                            .suggests((ctx, builder) -> {
+                                builder.suggest("normal");
+                                builder.suggest("flat");
+                                builder.suggest("nether");
+                                builder.suggest("end");
+                                return builder.buildFuture();
+                            })
+                            .executes(ctx -> executeCreate(
+                                ctx,
+                                StringArgumentType.getString(ctx, "name"),
+                                LongArgumentType.getLong(ctx, "seed"),
+                                StringArgumentType.getString(ctx, "generator")
+                            ))
+                        )
+                    )
+                )
+            )
+            .then(Commands.literal("delete")
+                .then(Commands.argument("name", StringArgumentType.word())
+                    .suggests((ctx, builder) -> {
+                        for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
+                            builder.suggest(config.name());
+                        }
+                        return builder.buildFuture();
+                    })
+                    .executes(ctx -> executeDelete(ctx, StringArgumentType.getString(ctx, "name"), false))
+                    .then(Commands.literal("confirm")
+                        .executes(ctx -> executeDelete(ctx, StringArgumentType.getString(ctx, "name"), true))
+                    )
+                )
+            )
+            .then(Commands.literal("tp")
+                .then(Commands.argument("name", StringArgumentType.word())
+                    .suggests((ctx, builder) -> {
+                        MinecraftServer server = ctx.getSource().getServer();
+                        builder.suggest("overworld");
+                        builder.suggest("the_nether");
+                        builder.suggest("the_end");
+                        for (ResourceKey<Level> key : server.levelKeys()) {
+                            if (key.identifier().getNamespace().equals("minecraft") && !key.equals(Level.OVERWORLD) && !key.equals(Level.NETHER) && !key.equals(Level.END)) {
+                                builder.suggest(key.identifier().getPath());
+                            }
+                        }
+                        for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
+                            builder.suggest(config.name());
+                        }
+                        return builder.buildFuture();
+                    })
+                    .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "name")))
+                )
+            )
+            .then(Commands.literal("list")
+                .executes(ctx -> executeList(ctx))
+            )
+            .then(Commands.literal("info")
+                .then(Commands.argument("name", StringArgumentType.word())
+                    .suggests((ctx, builder) -> {
+                        for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
+                            builder.suggest(config.name());
+                        }
+                        return builder.buildFuture();
+                    })
+                    .executes(ctx -> executeInfo(ctx, StringArgumentType.getString(ctx, "name")))
+                )
+            )
+            .then(Commands.literal("reload")
+                .executes(ctx -> executeReload(ctx))
+            )
+        );
+    }
+
+    private static int executeCreate(CommandContext<CommandSourceStack> ctx, String name, long seed, String generator) {
+        MinecraftServer server = ctx.getSource().getServer();
+        WorldConfigStorage storage = WorldManager.getStorage(server);
+
+        if (storage.hasWorld(name)) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.create.exists", name));
+            return 0;
+        }
+
+        if (!Set.of("normal", "flat", "nether", "end").contains(generator)) {
+            ctx.getSource().sendFailure(Component.literal("Invalid generator: " + generator + ". Use normal, flat, nether, or end."));
+            return 0;
+        }
+
+        try {
+            WorldConfig config = new WorldConfig(name, seed, generator);
+            storage.addWorld(config);
+            WorldManager.createWorld(server, config);
+            ctx.getSource().sendSuccess(
+                () -> Component.translatable("moreworld.command.create.success", name, String.valueOf(seed), generator),
+                true
+            );
+            return 1;
+        } catch (Exception e) {
+            ctx.getSource().sendFailure(Component.literal("Failed to create world: " + e.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int executeDelete(CommandContext<CommandSourceStack> ctx, String name, boolean confirmed) {
+        MinecraftServer server = ctx.getSource().getServer();
+        WorldConfigStorage storage = WorldManager.getStorage(server);
+
+        if (!storage.hasWorld(name)) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.delete.not_found", name));
+            return 0;
+        }
+
+        if (!confirmed) {
+            ctx.getSource().sendSuccess(
+                () -> Component.translatable("moreworld.command.delete.confirm", name),
+                false
+            );
+            return 0;
+        }
+
+        WorldManager.deleteWorld(server, name);
+        storage.removeWorld(name);
+        ctx.getSource().sendSuccess(
+            () -> Component.translatable("moreworld.command.delete.success", name),
+            true
+        );
+        return 1;
+    }
+
+    private static int executeTeleport(CommandContext<CommandSourceStack> ctx, String name) {
+        MinecraftServer server = ctx.getSource().getServer();
+        ServerPlayer player = ctx.getSource().getPlayer();
+        if (player == null) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.not_player"));
+            return 0;
+        }
+
+        ResourceKey<Level> key = switch (name) {
+            case "overworld" -> Level.OVERWORLD;
+            case "the_nether" -> Level.NETHER;
+            case "the_end" -> Level.END;
+            default -> WorldManager.getDimensionKey(name);
+        };
+
+        ServerLevel level = server.getLevel(key);
+        if (level == null) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.not_found", name));
+            return 0;
+        }
+
+        WorldManager.teleportToLevel(player, level);
+        ctx.getSource().sendSuccess(
+            () -> Component.translatable("moreworld.command.tp.success", name),
+            false
+        );
+        return 1;
+    }
+
+    private static int executeList(CommandContext<CommandSourceStack> ctx) {
+        MinecraftServer server = ctx.getSource().getServer();
+        List<WorldConfig> worlds = WorldManager.getStorage(server).getWorlds();
+
+        if (worlds.isEmpty()) {
+            ctx.getSource().sendSuccess(() -> Component.translatable("moreworld.command.list.empty"), false);
+            return 1;
+        }
+
+        ctx.getSource().sendSuccess(
+            () -> Component.translatable("moreworld.command.list.header", worlds.size()),
+            false
+        );
+
+        for (WorldConfig config : worlds) {
+            ResourceKey<Level> key = WorldManager.getDimensionKey(config.name());
+            ServerLevel level = server.getLevel(key);
+            int playerCount = level != null ? level.players().size() : 0;
+            ctx.getSource().sendSuccess(
+                () -> Component.translatable("moreworld.command.list.entry", config.name(), config.generator(), String.valueOf(config.seed()), playerCount),
+                false
+            );
+        }
+
+        return 1;
+    }
+
+    private static int executeInfo(CommandContext<CommandSourceStack> ctx, String name) {
+        MinecraftServer server = ctx.getSource().getServer();
+        WorldConfigStorage storage = WorldManager.getStorage(server);
+        WorldConfig config = storage.getWorld(name);
+
+        if (config == null) {
+            ctx.getSource().sendFailure(Component.translatable("moreworld.command.info.not_found", name));
+            return 0;
+        }
+
+        ResourceKey<Level> key = WorldManager.getDimensionKey(name);
+        ServerLevel level = server.getLevel(key);
+
+        ctx.getSource().sendSuccess(() -> Component.translatable("moreworld.command.info.header", name), false);
+        ctx.getSource().sendSuccess(() -> Component.translatable("moreworld.command.info.generator", config.generator()), false);
+        ctx.getSource().sendSuccess(() -> Component.translatable("moreworld.command.info.seed", String.valueOf(config.seed())), false);
+
+        if (level != null) {
+            int playerCount = level.players().size();
+            ctx.getSource().sendSuccess(() -> Component.translatable("moreworld.command.info.players", playerCount), false);
+        }
+
+        return 1;
+    }
+
+    private static int executeReload(CommandContext<CommandSourceStack> ctx) {
+        MinecraftServer server = ctx.getSource().getServer();
+        WorldConfigStorage storage = WorldManager.getStorage(server);
+        int count = storage.getWorlds().size();
+
+        if (count == 0) {
+            ctx.getSource().sendSuccess(() -> Component.translatable("moreworld.command.reload.nothing"), false);
+            return 1;
+        }
+
+        WorldManager.rebuildAllWorlds(server);
+        ctx.getSource().sendSuccess(
+            () -> Component.translatable("moreworld.command.reload.success", count),
+            true
+        );
+        return 1;
+    }
+}

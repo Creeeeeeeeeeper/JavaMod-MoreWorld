@@ -1,0 +1,21 @@
+{
+	"moreworld.command.create.success": "World '%s' created! (seed: %s, generator: %s)",
+	"moreworld.command.create.exists": "World '%s' already exists!",
+	"moreworld.command.delete.success": "World '%s' deleted!",
+	"moreworld.command.delete.confirm": "Are you sure? Use /moreworld delete %s confirm",
+	"moreworld.command.delete.not_found": "World '%s' not found!",
+	"moreworld.command.tp.success": "Teleported to world '%s'!",
+	"moreworld.command.tp.not_found": "World '%s' not found!",
+	"moreworld.command.list.header": "Custom worlds (%d):",
+	"moreworld.command.list.entry": "  - %s (generator: %s, seed: %s, players: %d)",
+	"moreworld.command.list.empty": "No custom worlds created yet.",
+	"moreworld.command.info.header": "World info: %s",
+	"moreworld.command.info.generator": "  Generator: %s",
+	"moreworld.command.info.seed": "  Seed: %s",
+	"moreworld.command.info.players": "  Players: %d",
+	"moreworld.command.info.height": "  Height: %d (minY: %d)",
+	"moreworld.command.info.not_found": "World '%s' not found!",
+	"moreworld.command.reload.success": "Reloaded %d custom worlds from storage.",
+	"moreworld.command.reload.nothing": "No saved worlds to reload.",
+	"moreworld.permission.level": "You need permission level 2 to use this command."
+}
