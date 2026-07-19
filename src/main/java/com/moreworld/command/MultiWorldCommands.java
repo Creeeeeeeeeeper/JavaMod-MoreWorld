@@ -29,10 +29,14 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public class MultiWorldCommands {
+    private static boolean isOp(CommandSourceStack source) {
+        return source.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS));
+    }
+
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("moreworld")
-            .requires(source -> source.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS)))
             .then(Commands.literal("create")
+                .requires(MultiWorldCommands::isOp)
                 .then(Commands.argument("name", StringArgumentType.word())
                     .executes(ctx -> executeCreate(ctx, StringArgumentType.getString(ctx, "name"), java.util.concurrent.ThreadLocalRandom.current().nextLong(), "normal"))
                     .then(Commands.argument("seed", LongArgumentType.longArg())
@@ -56,6 +60,7 @@ public class MultiWorldCommands {
                 )
             )
             .then(Commands.literal("delete")
+                .requires(MultiWorldCommands::isOp)
                 .then(Commands.argument("name", StringArgumentType.word())
                     .suggests((ctx, builder) -> {
                         for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
@@ -119,9 +124,11 @@ public class MultiWorldCommands {
                 )
             )
             .then(Commands.literal("reload")
+                .requires(MultiWorldCommands::isOp)
                 .executes(ctx -> executeReload(ctx))
             )
             .then(Commands.literal("grant")
+                .requires(MultiWorldCommands::isOp)
                 .then(Commands.argument("player", EntityArgument.player())
                     .then(Commands.argument("count", LongArgumentType.longArg(1))
                         .executes(ctx -> executeGrant(
@@ -133,6 +140,7 @@ public class MultiWorldCommands {
                 )
             )
             .then(Commands.literal("deprive")
+                .requires(MultiWorldCommands::isOp)
                 .then(Commands.argument("player", EntityArgument.player())
                     .executes(ctx -> executeDeprive(ctx, EntityArgument.getPlayer(ctx, "player"), -1))
                     .then(Commands.argument("count", LongArgumentType.longArg(1))
