@@ -27,6 +27,7 @@ import net.minecraft.world.phys.Vec3;
 
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -85,15 +86,15 @@ public class MultiWorldCommands {
                 )
             )
             .then(Commands.literal("tp")
-                .then(Commands.argument("player", EntityArgument.player())
+                .then(Commands.argument("player", EntityArgument.players())
                     .then(Commands.argument("world", StringArgumentType.word())
                         .suggests(MultiWorldCommands::suggestWorlds)
-                        .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "world"), EntityArgument.getPlayer(ctx, "player"), null, false))
+                        .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "world"), EntityArgument.getPlayers(ctx, "player"), null, false))
                         .then(Commands.literal("withspawn")
-                            .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "world"), EntityArgument.getPlayer(ctx, "player"), null, true))
+                            .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "world"), EntityArgument.getPlayers(ctx, "player"), null, true))
                         )
                         .then(Commands.argument("pos", Vec3Argument.vec3())
-                            .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "world"), EntityArgument.getPlayer(ctx, "player"), Vec3Argument.getVec3(ctx, "pos"), false))
+                            .executes(ctx -> executeTeleport(ctx, StringArgumentType.getString(ctx, "world"), EntityArgument.getPlayers(ctx, "player"), Vec3Argument.getVec3(ctx, "pos"), false))
                         )
                     )
                 )
@@ -222,7 +223,7 @@ public class MultiWorldCommands {
         return 1;
     }
 
-    private static int executeTeleport(CommandContext<CommandSourceStack> ctx, String worldName, ServerPlayer target, Vec3 pos, boolean withSpawn) {
+    private static int executeTeleport(CommandContext<CommandSourceStack> ctx, String worldName, Collection<ServerPlayer> targets, Vec3 pos, boolean withSpawn) {
         MinecraftServer server = ctx.getSource().getServer();
 
         ResourceKey<Level> key = switch (worldName) {
@@ -239,51 +240,54 @@ public class MultiWorldCommands {
         }
 
         ServerPlayer sourcePlayer = ctx.getSource().getPlayer();
-        boolean isSelfTp = sourcePlayer != null && sourcePlayer.getUUID().equals(target.getUUID());
         boolean isAdmin = ctx.getSource().permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS));
 
-        if (!isAdmin && !isSelfTp) {
-            ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.no_permission_others"));
-            return 0;
-        }
+        for (ServerPlayer target : targets) {
+            boolean isSelfTp = sourcePlayer != null && sourcePlayer.getUUID().equals(target.getUUID());
 
-        if (!isAdmin) {
-            TpCountStorage tpCounts = WorldManager.getTpCountStorage(server);
-            String uuid = target.getUUID().toString();
-            if (!tpCounts.consumeOne(uuid)) {
-                int remaining = tpCounts.getCount(uuid);
-                ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.no_count", remaining));
+            if (!isAdmin && !isSelfTp) {
+                ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.no_permission_others"));
                 return 0;
             }
-        }
 
-        WorldManager.savePlayerPosition(target);
-
-        if (pos != null) {
-            WorldManager.teleportToLevelAt(target, targetLevel, pos.x, pos.y, pos.z, target.getXRot(), target.getYRot());
-        } else if (withSpawn) {
-            WorldSpawnStorage spawnStorage = WorldManager.getSpawnStorage(server);
-            WorldSpawnStorage.SpawnPos spawnPos = spawnStorage.getSpawn(worldName);
-            if (spawnPos != null) {
-                WorldManager.teleportToLevelAt(target, targetLevel, spawnPos.x(), spawnPos.y(), spawnPos.z(), spawnPos.xRot(), spawnPos.yRot());
-            } else {
-                WorldManager.teleportToLevel(target, targetLevel);
+            if (!isAdmin) {
+                TpCountStorage tpCounts = WorldManager.getTpCountStorage(server);
+                String uuid = target.getUUID().toString();
+                if (!tpCounts.consumeOne(uuid)) {
+                    int remaining = tpCounts.getCount(uuid);
+                    ctx.getSource().sendFailure(Component.translatable("moreworld.command.tp.no_count", remaining));
+                    return 0;
+                }
             }
-        } else {
-            PlayerPositionStorage storage = WorldManager.getPositionStorage(server);
-            String uuid = target.getUUID().toString();
-            String dim = key.identifier().toString();
-            PlayerPositionStorage.SavedPosition saved = storage.getPosition(uuid, dim);
 
-            if (saved != null) {
-                WorldManager.teleportToLevelAt(target, targetLevel, saved.x(), saved.y(), saved.z(), saved.xRot(), saved.yRot());
-            } else {
+            WorldManager.savePlayerPosition(target);
+
+            if (pos != null) {
+                WorldManager.teleportToLevelAt(target, targetLevel, pos.x, pos.y, pos.z, target.getXRot(), target.getYRot());
+            } else if (withSpawn) {
                 WorldSpawnStorage spawnStorage = WorldManager.getSpawnStorage(server);
                 WorldSpawnStorage.SpawnPos spawnPos = spawnStorage.getSpawn(worldName);
                 if (spawnPos != null) {
                     WorldManager.teleportToLevelAt(target, targetLevel, spawnPos.x(), spawnPos.y(), spawnPos.z(), spawnPos.xRot(), spawnPos.yRot());
                 } else {
                     WorldManager.teleportToLevel(target, targetLevel);
+                }
+            } else {
+                PlayerPositionStorage storage = WorldManager.getPositionStorage(server);
+                String uuid = target.getUUID().toString();
+                String dim = key.identifier().toString();
+                PlayerPositionStorage.SavedPosition saved = storage.getPosition(uuid, dim);
+
+                if (saved != null) {
+                    WorldManager.teleportToLevelAt(target, targetLevel, saved.x(), saved.y(), saved.z(), saved.xRot(), saved.yRot());
+                } else {
+                    WorldSpawnStorage spawnStorage = WorldManager.getSpawnStorage(server);
+                    WorldSpawnStorage.SpawnPos spawnPos = spawnStorage.getSpawn(worldName);
+                    if (spawnPos != null) {
+                        WorldManager.teleportToLevelAt(target, targetLevel, spawnPos.x(), spawnPos.y(), spawnPos.z(), spawnPos.xRot(), spawnPos.yRot());
+                    } else {
+                        WorldManager.teleportToLevel(target, targetLevel);
+                    }
                 }
             }
         }
