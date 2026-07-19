@@ -33,8 +33,8 @@ Minecraft Fabric 26.2 多世界管理模组。
 传送玩家到指定维度。支持保存和恢复位置。
 
 ```
-/moreworld tp <世界> <玩家>
-/moreworld tp <世界> <玩家> <x> <y> <z>
+/moreworld tp <玩家> <世界>
+/moreworld tp <玩家> <世界> <x> <y> <z>
 ```
 
 - **世界**: `overworld`、`the_nether`、`the_end` 或自定义维度名称
@@ -49,9 +49,9 @@ Minecraft Fabric 26.2 多世界管理模组。
 
 示例：
 ```
-/moreworld tp overworld @p
-/moreworld tp hello Steve 100 64 200
-/moreworld tp the_nether @a
+/moreworld tp @p overworld
+/moreworld tp Steve hello 100 64 200
+/moreworld tp @a the_nether
 ```
 
 ### /moreworld list

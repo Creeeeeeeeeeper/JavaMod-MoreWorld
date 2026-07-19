@@ -69,23 +69,23 @@ public class MultiWorldCommands {
                 )
             )
             .then(Commands.literal("tp")
-                .then(Commands.argument("world", StringArgumentType.word())
-                    .suggests((ctx, builder) -> {
-                        MinecraftServer server = ctx.getSource().getServer();
-                        builder.suggest("overworld");
-                        builder.suggest("the_nether");
-                        builder.suggest("the_end");
-                        for (ResourceKey<Level> key : server.levelKeys()) {
-                            if (key.identifier().getNamespace().equals("minecraft") && !key.equals(Level.OVERWORLD) && !key.equals(Level.NETHER) && !key.equals(Level.END)) {
-                                builder.suggest(key.identifier().getPath());
+                .then(Commands.argument("player", EntityArgument.player())
+                    .then(Commands.argument("world", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            MinecraftServer server = ctx.getSource().getServer();
+                            builder.suggest("overworld");
+                            builder.suggest("the_nether");
+                            builder.suggest("the_end");
+                            for (ResourceKey<Level> key : server.levelKeys()) {
+                                if (key.identifier().getNamespace().equals("minecraft") && !key.equals(Level.OVERWORLD) && !key.equals(Level.NETHER) && !key.equals(Level.END)) {
+                                    builder.suggest(key.identifier().getPath());
+                                }
                             }
-                        }
-                        for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
-                            builder.suggest(config.name());
-                        }
-                        return builder.buildFuture();
-                    })
-                    .then(Commands.argument("player", EntityArgument.player())
+                            for (WorldConfig config : WorldManager.getStorage(ctx.getSource().getServer()).getWorlds()) {
+                                builder.suggest(config.name());
+                            }
+                            return builder.buildFuture();
+                        })
                         .executes(ctx -> executeTeleport(
                             ctx,
                             StringArgumentType.getString(ctx, "world"),
